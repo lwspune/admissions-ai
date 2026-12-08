@@ -320,8 +320,9 @@ Spec: [APTITUDE_TEST_SPEC.md](APTITUDE_TEST_SPEC.md) · Context: [BRAINSTORM.md]
       calculator), including CDS and AFCAT adults, by the user's choice. They are kept 12 months
       from their import date like any lead (see "Decide whether leads that never took a test are
       ever purged" below, which this import makes matter).
-- [ ] **Lead management: what is deliberately not built (2026-09-28).** EIS matching (the user
-      will share the EIS Excel; decide then whether "in EIS" is a flag or carries EIS status);
+- [ ] **Lead management: what is deliberately not built (2026-09-28).** ~~EIS matching~~ (built
+      2026-12-08, migration 0033: a lead whose number is in EIS moves to the In EIS stage, run from
+      each "update leads"; EIS's own status is not carried);
       call-back reminders; automatic intake from Meta / Google forms (since 2026-10-26 GoPost
       gathers those and this app reads GoPost hourly, so direct intake is no longer needed); a per-row Source column in
       an import file (one source per file for now — the user may have meant per-row). An import is

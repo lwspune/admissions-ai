@@ -329,6 +329,13 @@ These are the things that quietly break everything if violated.
   serves. Only new leads travel: an edit or a "Not a lead" in GoPost afterwards
   does not reach here. `gopostIntake.itest.ts` uses its own feed row and
   sources, never `gopost`'s.
+- **A lead whose number is in EIS moves to In EIS, from any stage (Not interested too).**
+  EIS is the institute's enquiry software. Each "update leads" in the marketing engine reads
+  EIS's enquiry list (Mobile and Guardian cells) and runs `npm run leads:eis` here with the same
+  file GoPost takes. `mark_leads_in_eis` (migration 0033, service role only) moves every lead of
+  the org with one of those numbers and signs each history line "EIS check" (the claims carry
+  that name for the update, then are put back); a lead already In EIS is left alone; a dry run
+  counts by stage. `db:probe -- 0033`; `src/lib/eis.ts` reads the cells.
 
 ## Commands
 
@@ -347,6 +354,7 @@ npm run parent-pack                          (syllabus + sample paper PDFs, one 
 npm run hiring:import [-- <subject>]         (PYQ Vault → content/hiring/<subject>.json; reads its public API)
 npm run hiring:seed  [-- --live --file <subject>]   (load the hiring bank; --live promotes one reviewed subject)
 npm run leads:gopost [-- --dry-run]          (GoPost's leads by hand, from where the feed stopped; counts only)
+npm run leads:eis -- --org=<slug> --file=<numbers.json> [--dry-run]   (leads in EIS → In EIS; counts by stage)
 ```
 
 Before/after screenshot sheets go in `screenshots/<date>-<topic>/` at the project root (the
