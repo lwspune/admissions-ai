@@ -474,13 +474,12 @@ go-ahead before anything shipped is touched.
       contacted" history line signed System, which is also the record of exactly which moved.
       Contacted rather than In EIS: a finished test is not an enrolment.
 
-- [ ] **GoPost leads imported before 2026-12-11 sit under the old one-word sources.**
-      `sourceName` (src/lib/gopostLeads.ts) now files a new GoPost lead as "WhatsApp (7620699213)",
-      "LWS Pune Website (Popup)", "PYQ Vault (quiz)"…; earlier ones stay under "Website",
-      "WhatsApp", "Facebook", "Instagram", "LWS Pune App", so the source filter lists both. Each old
-      lead's first import note holds GoPost's page ("lwspune.com popup form", "+91 70200 03600"),
-      enough to re-file most of them; WhatsApp chats GoPost saw carry no number in the note. Needs
-      the 360 and a yes before touching (it rewrites `lead_origins` on thousands of leads).
+- [x] ~~**GoPost leads imported before 2026-12-11 sit under the old one-word sources.**~~
+      **DECLINED 2026-12-11** (user: "going forward only"). New leads get `sourceName`'s names;
+      the 5,573 older ones keep "Website", "WhatsApp", "Facebook", "Instagram", "LWS Pune App",
+      so the source filter lists both sets. The 360 found it safe (every old lead matched its
+      GoPost lead by mobile, 5,399 would have moved), so this was a choice, not a blocker:
+      do not re-propose unless the user asks.
 
 - [ ] **The sync's page-size workaround guards against a bug that was a cache (2026-10-31).**
       `syncFeed` asks for 50, re-checks an empty page with a one-lead ask and reads on in pages
