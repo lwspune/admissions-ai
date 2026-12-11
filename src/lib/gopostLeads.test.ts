@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest'
 import {
   toFeedRow,
+  sourceName,
   parseFeedPage,
   feedPageUrl,
   classLabel,
@@ -27,6 +28,7 @@ const lead = (over: Partial<FeedLead> = {}): FeedLead => ({
   page: null,
   fromAd: true,
   reason: 'Shared a phone number',
+  account: '@lws.pune',
   ...over,
 })
 
@@ -39,7 +41,7 @@ describe('a GoPost lead as an import row', () => {
       interest: 'NDA',
       sourceDate: '2026-10-20',
       notes: ['12th passed · NDA · Instagram ad · Shared a phone number'],
-      source: 'Instagram',
+      source: 'Instagram ad (messages)',
     })
   })
 
@@ -60,14 +62,7 @@ describe('a GoPost lead as an import row', () => {
   it('names where a website lead came from by its page, and leaves out what GoPost did not know', () => {
     const row = toFeedRow(lead({ channel: 'website', page: 'PYQ Vault · quiz', fromAd: false, classLevel: null, course: null, reason: null }))!
     expect(row.notes).toEqual(['PYQ Vault · quiz'])
-    expect(row.source).toBe('Website')
-  })
-
-  it('names the source by its channel alone, as staff know it (2026-10-26)', () => {
-    const source = (channel: string) => toFeedRow(lead({ channel }))!.source
-    expect(source('whatsapp')).toBe('WhatsApp')
-    expect(source('facebook')).toBe('Facebook')
-    expect(source('telegram')).toBe('Telegram')
+    expect(row.source).toBe('PYQ Vault (quiz)')
   })
 
   it('skips a number that is not an Indian mobile', () => {
@@ -77,6 +72,56 @@ describe('a GoPost lead as an import row', () => {
 
   it('keeps a note within the history line limit', () => {
     expect(toFeedRow(lead({ reason: 'x'.repeat(5000) }))!.notes[0]!.length).toBeLessThanOrEqual(2000)
+  })
+})
+
+// What the lead list shows as the source (founder, 2026-12-11): the channel plus
+// the detail a telecaller acts on, which number or form, not one "Website".
+describe('the source a lead is filed under', () => {
+  const name = (over: Partial<FeedLead>) => sourceName(lead({ fromAd: false, account: null, page: null, ...over }))
+
+  it('names WhatsApp by the number it came in on, from the account or else the page', () => {
+    expect(name({ channel: 'whatsapp', account: '+91 76206 99213' })).toBe('WhatsApp (7620699213)')
+    // Chats GoPost cannot see are added by hand with the number in `page`.
+    expect(name({ channel: 'whatsapp', page: '+91 70200 03600' })).toBe('WhatsApp (7020003600)')
+    expect(name({ channel: 'whatsapp', page: '+91 91563 10546', fromAd: true })).toBe('WhatsApp ad (9156310546)')
+    expect(name({ channel: 'whatsapp' })).toBe('WhatsApp')
+  })
+
+  it('names Facebook and Instagram chats as messages', () => {
+    expect(name({ channel: 'facebook', account: 'LWS Pune' })).toBe('Facebook (messages)')
+    expect(name({ channel: 'instagram', account: '@lws.pune' })).toBe('Instagram (messages)')
+    expect(name({ channel: 'facebook', fromAd: true })).toBe('Facebook ad (messages)')
+  })
+
+  it('names the LWS Pune website by its form', () => {
+    expect(name({ channel: 'website', page: 'lwspune.com popup form' })).toBe('LWS Pune Website (Popup)')
+    expect(name({ channel: 'website', page: 'lwspune.com NDA age calculator' })).toBe('LWS Pune Website (Age calculator)')
+    expect(name({ channel: 'website', page: 'lwspune.in/contact-us/' })).toBe('LWS Pune Website (Form)')
+    expect(name({ channel: 'website', page: 'lwspune.com/nda-coaching' })).toBe('LWS Pune Website (Form)')
+    // Early form emails carried no page link.
+    expect(name({ channel: 'website' })).toBe('LWS Pune Website')
+  })
+
+  it('names PYQ Vault by its feed', () => {
+    expect(name({ channel: 'website', page: 'PYQ Vault · account' })).toBe('PYQ Vault (account)')
+    expect(name({ channel: 'website', page: 'PYQ Vault · school exams' })).toBe('PYQ Vault (school exams)')
+    expect(name({ channel: 'website', page: 'PYQ Vault · MH SSC 10' })).toBe('PYQ Vault (MH SSC 10)')
+  })
+
+  it('names the app, and anything new by its channel', () => {
+    expect(name({ channel: 'app' })).toBe('LWS Pune App')
+    expect(name({ channel: 'telegram' })).toBe('Telegram')
+    expect(name({ channel: 'website', page: 'someothersite.com/x' })).toBe('Website')
+  })
+
+  it('works with a GoPost that does not send the account yet', () => {
+    const { account: _, ...old } = lead({ channel: 'whatsapp', page: null, fromAd: false })
+    expect(sourceName(old as FeedLead)).toBe('WhatsApp')
+  })
+
+  it('always fits a source name (1 to 80 characters)', () => {
+    expect(name({ channel: 'x'.repeat(200) }).length).toBeLessThanOrEqual(80)
   })
 })
 
