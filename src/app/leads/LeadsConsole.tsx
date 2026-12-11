@@ -582,8 +582,14 @@ function LeadRow({
               </p>
             </div>
             <div className="min-w-0 text-sm text-slate-600 lg:self-center">
-              <p className="truncate">
-                {[lead.sources.join(', ') || 'Added by hand', canAssign && assignedLabel(lead.assigned_to)].filter(Boolean).join(' · ')}
+              {/* Where the lead came from and who has it are two facts, so the assignee is its own badge (2026-12-11). */}
+              <p className="flex min-w-0 items-center gap-2">
+                <span className="truncate">{lead.sources.join(', ') || 'Added by hand'}</span>
+                {canAssign && (
+                  <Badge tone={lead.assigned_to === null ? 'warning' : 'neutral'} icon="user" className="shrink-0">
+                    {assignedLabel(lead.assigned_to)}
+                  </Badge>
+                )}
               </p>
               {note && (
                 <p className="truncate text-slate-700">

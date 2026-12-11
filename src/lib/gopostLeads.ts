@@ -28,6 +28,8 @@ export interface FeedLead {
   page: string | null
   fromAd: boolean
   reason: string | null
+  /** The connected account it came in on: a WhatsApp number, "@lws.pune", the "LWS Pune" Page (GoPost 0038). Absent from an older GoPost. */
+  account?: string | null
 }
 
 export interface FeedPage {
@@ -56,6 +58,51 @@ const CHANNEL_LABEL: Record<string, string> = {
 
 const channelLabel = (channel: string) =>
   CHANNEL_LABEL[channel] ?? channel.charAt(0).toUpperCase() + channel.slice(1)
+
+/** lead_sources.name holds 1 to 80 characters. */
+const MAX_SOURCE = 80
+
+/** The last ten digits of a "+91 76206 99213", or null without ten. */
+function tenDigits(text: string | null | undefined): string | null {
+  const digits = (text ?? '').replace(/\D/g, '')
+  return digits.length >= 10 ? digits.slice(-10) : null
+}
+
+/** "LWS Pune Website (Popup)" for a lwspune.com/.in page, null for any other page. */
+function lwsWebsite(page: string | null): string | null {
+  if (page === null) return 'LWS Pune Website'
+  if (/popup form/i.test(page)) return 'LWS Pune Website (Popup)'
+  if (/age calculator/i.test(page)) return 'LWS Pune Website (Age calculator)'
+  if (/^lwspune\.(com|in)\b/i.test(page)) return 'LWS Pune Website (Form)'
+  return null
+}
+
+/**
+ * The source a GoPost lead is filed under, as the lead list shows it (founder,
+ * 2026-12-11): the channel and the detail a telecaller acts on, which number or
+ * which form. "WhatsApp (7620699213)", "Facebook (messages)", "LWS Pune Website
+ * (Popup)", "PYQ Vault (quiz)". A WhatsApp chat GoPost cannot see is added there
+ * by hand with its number in `page`, so the number comes from either.
+ */
+export function sourceName(lead: Pick<FeedLead, 'channel' | 'page' | 'fromAd'> & { account?: string | null }): string {
+  const page = lead.page?.trim() || null
+  const ad = lead.fromAd ? ' ad' : ''
+  let name: string
+  if (lead.channel === 'whatsapp') {
+    const number = tenDigits(lead.account) ?? tenDigits(page)
+    name = `WhatsApp${ad}${number ? ` (${number})` : ''}`
+  } else if (lead.channel === 'facebook' || lead.channel === 'instagram') {
+    name = `${channelLabel(lead.channel)}${ad} (messages)`
+  } else if (lead.channel === 'app') {
+    name = 'LWS Pune App'
+  } else if (lead.channel === 'website') {
+    const vault = page && /^PYQ Vault\s*·\s*(.+)$/.exec(page)
+    name = vault ? `PYQ Vault (${vault[1]!.trim()})` : (lwsWebsite(page) ?? 'Website')
+  } else {
+    name = `${channelLabel(lead.channel)}${ad}`
+  }
+  return name.slice(0, MAX_SOURCE)
+}
 
 /** "10" → "10th", "12 passed" → "12th passed"; anything else as it is. */
 export function classLabel(raw: string | null): string | null {
@@ -97,8 +144,8 @@ export function toFeedRow(lead: FeedLead): FeedRow | null {
     interest: interestFrom(lead.course),
     sourceDate: istDate(lead.leadAt),
     notes: note ? [note] : [],
-    // The channel alone, as staff know it; "GoPost" means nothing on the lead list (2026-10-26).
-    source: channelLabel(lead.channel),
+    // The channel and which number or form; "GoPost" means nothing on the lead list (2026-10-26, 2026-12-11).
+    source: sourceName(lead),
   }
 }
 
