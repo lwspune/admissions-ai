@@ -70,6 +70,19 @@ describe('a GoPost lead as an import row', () => {
     expect(toFeedRow(lead({ mobile: '+915800000001' }))).toBeNull()
   })
 
+  // Already in EIS (founder, 2026-12-11): it arrives in In EIS, not New, with a line saying why.
+  it('files a lead GoPost says is already in EIS under In EIS, with a note', () => {
+    const row = toFeedRow(lead({ inEis: true }))!
+    expect(row.stage).toBe('in_eis')
+    expect(row.notes).toEqual(['12th passed · NDA · Instagram ad · Shared a phone number', 'Already in EIS when it arrived from GoPost'])
+  })
+
+  it('leaves the stage to the import when GoPost does not say, or says no', () => {
+    expect(toFeedRow(lead({ inEis: false }))!.stage).toBeNull()
+    const { inEis: _, ...old } = lead()
+    expect(toFeedRow(old as FeedLead)!.stage).toBeNull()
+  })
+
   it('keeps a note within the history line limit', () => {
     expect(toFeedRow(lead({ reason: 'x'.repeat(5000) }))!.notes[0]!.length).toBeLessThanOrEqual(2000)
   })

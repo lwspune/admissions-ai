@@ -142,6 +142,18 @@ describe('a page from the feed', () => {
     })
   })
 
+  // Already in EIS (2026-12-11): GoPost says so, and the new lead starts In EIS instead of New.
+  it('adds a lead that is already in EIS straight to In EIS', async () => {
+    const { data } = await importPage(null, 'c1', [row(8, { stage: 'in_eis', notes: ['Already in EIS when it arrived from GoPost'] })])
+    expect(data).toEqual({ created: 1, merged: 0, ambiguous: [] })
+    const { data: lead } = await svc
+      .from('leads')
+      .select('stage, lead_comments(body)')
+      .eq('contact_mobile', mobile(8))
+      .single()
+    expect(lead).toMatchObject({ stage: 'in_eis', lead_comments: [{ body: 'Already in EIS when it arrived from GoPost' }] })
+  })
+
   it('leaves a number shared by siblings alone and reports it', async () => {
     await svc.from('leads').insert([
       { contact_mobile: mobile(4), name: 'Sibling One', org_id: ITEST_ORG },

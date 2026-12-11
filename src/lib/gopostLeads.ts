@@ -30,6 +30,8 @@ export interface FeedLead {
   reason: string | null
   /** The connected account it came in on: a WhatsApp number, "@lws.pune", the "LWS Pune" Page (GoPost 0038). Absent from an older GoPost. */
   account?: string | null
+  /** Already in EIS, by GoPost's last EIS check or its copy of EIS (GoPost 0039). Absent from an older GoPost. */
+  inEis?: boolean
 }
 
 export interface FeedPage {
@@ -41,7 +43,8 @@ export interface FeedPage {
 export interface FeedRow {
   mobile: string
   name: string | null
-  stage: null
+  /** In EIS when GoPost says the number is already there; otherwise the import makes it New. */
+  stage: 'in_eis' | null
   interest: Interest | null
   sourceDate: string | null
   notes: string[]
@@ -58,6 +61,9 @@ const CHANNEL_LABEL: Record<string, string> = {
 
 const channelLabel = (channel: string) =>
   CHANNEL_LABEL[channel] ?? channel.charAt(0).toUpperCase() + channel.slice(1)
+
+/** The history line on a lead that arrived already in EIS. */
+const IN_EIS_NOTE = 'Already in EIS when it arrived from GoPost'
 
 /** lead_sources.name holds 1 to 80 characters. */
 const MAX_SOURCE = 80
@@ -140,10 +146,11 @@ export function toFeedRow(lead: FeedLead): FeedRow | null {
   return {
     mobile,
     name: lead.name?.trim() || null,
-    stage: null,
+    // Already in EIS (2026-12-11): straight to In EIS, so it never waits in New until the next EIS check.
+    stage: lead.inEis ? 'in_eis' : null,
     interest: interestFrom(lead.course),
     sourceDate: istDate(lead.leadAt),
-    notes: note ? [note] : [],
+    notes: [...(note ? [note] : []), ...(lead.inEis ? [IN_EIS_NOTE] : [])],
     // The channel and which number or form; "GoPost" means nothing on the lead list (2026-10-26, 2026-12-11).
     source: sourceName(lead),
   }
