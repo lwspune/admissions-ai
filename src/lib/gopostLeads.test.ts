@@ -122,6 +122,13 @@ describe('the source a lead is filed under', () => {
     expect(name({ channel: 'website', page: 'PYQ Vault · MH SSC 10' })).toBe('PYQ Vault (MH SSC 10)')
   })
 
+  // GoPost 0040 (founder 2026-12-12): leads an outside marketer hands over, with the marketer's name in `page`.
+  it('names an outside marketer by name, as GoPost does', () => {
+    expect(name({ channel: 'agency', page: 'Digital Marketing Saurabh', fromAd: true })).toBe('Digital Marketing Saurabh (ad)')
+    expect(name({ channel: 'agency', page: 'Digital Marketing Saurabh' })).toBe('Digital Marketing Saurabh')
+    expect(name({ channel: 'agency' })).toBe('Agency')
+  })
+
   it('names the app, and anything new by its channel', () => {
     expect(name({ channel: 'app' })).toBe('LWS Pune App')
     expect(name({ channel: 'telegram' })).toBe('Telegram')
