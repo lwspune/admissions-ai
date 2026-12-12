@@ -101,6 +101,9 @@ export function sourceName(lead: Pick<FeedLead, 'channel' | 'page' | 'fromAd'> &
     name = `${channelLabel(lead.channel)}${ad} (messages)`
   } else if (lead.channel === 'app') {
     name = 'LWS Pune App'
+  } else if (lead.channel === 'agency' && page) {
+    // An outside marketer's leads (GoPost 0040), named as GoPost names them.
+    name = `${page}${lead.fromAd ? ' (ad)' : ''}`
   } else if (lead.channel === 'website') {
     const vault = page && /^PYQ Vault\s*·\s*(.+)$/.exec(page)
     name = vault ? `PYQ Vault (${vault[1]!.trim()})` : (lwsWebsite(page) ?? 'Website')
