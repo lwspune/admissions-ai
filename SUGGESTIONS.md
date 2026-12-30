@@ -7,14 +7,6 @@ Spec: [APTITUDE_TEST_SPEC.md](APTITUDE_TEST_SPEC.md) · Context: [BRAINSTORM.md]
 
 ## Do before anyone real uses this
 
-- [ ] **An answer whose save fails is lost (found 2026-12-30).** `saveAnswer` in `CandidateFlow.tsx`
-      swallows a failed request, and its comment says answers are "re-sent on submit". They are not:
-      nothing re-sends them, so an answer picked during a dropped connection is graded as blank.
-      Fix: remember which positions were not confirmed and send them again before submitting.
-- [ ] **The teacher test thanks an applicant whose submit failed (found 2026-12-30).** `HiringFlow.tsx`
-      has the pattern fixed in the admissions test that day. Milder: the server closes a timed-out
-      attempt itself. Fix: use `deliverSubmit` there too.
-
 - [ ] **Hiring applicants are kept for good, and nothing can remove one (2026-10-24).** The user's
       call: past applicants inform future hiring, so the purge no longer touches them (step 4,
       migration 0023). No page or script deletes an applicant or their resume, so an applicant who
@@ -472,6 +464,13 @@ Spec: [APTITUDE_TEST_SPEC.md](APTITUDE_TEST_SPEC.md) · Context: [BRAINSTORM.md]
       reconstructed afterwards. Nothing is lost yet; the oldest candidate data is days old.
 
 ## Backfill ledger
+
+- [ ] **Regrade typed answers the app dropped for having a unit (found 2026-12-30).** Until that day an
+      answer like "16 cm" was refused in silence and graded as blank. The event log kept what was
+      typed: 18 in 7 submitted tests, of which 14 are plainly right, in 4 tests (4, 4, 3 and 3
+      answers, +1 each). The rest are wrong or unclear and carry no penalty either way. Separately, one
+      MCQ choice never saved (it was wrong: −0.25). Needs the owner's yes: it changes
+      scores already reported. Find them by comparing `answer_set` events with `attempt_answers`.
 
 Learnings that may apply to work already shipped. Each needs a 360 analysis and the user's
 go-ahead before anything shipped is touched.

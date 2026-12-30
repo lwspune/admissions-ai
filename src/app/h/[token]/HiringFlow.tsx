@@ -4,10 +4,13 @@ import { useEffect, useRef, useState } from 'react'
 import type { ApplicantQuestion } from '@/lib/hiring'
 import { istTime, parseTypedAnswer } from '@/lib/hiring'
 import type { Choice } from '@/lib/types'
+import { CANDIDATE_TEXT } from '@/lib/candidateText'
+import { deliverSubmit } from '@/lib/submitDelivery'
 import { Icon } from '@/components/icons'
 import { Avatar, Badge, Mark, btn, card, control, cx } from '@/components/ui'
 import { Shell } from '@/app/t/[token]/Shell'
-import { useCountdown, formatClock } from '@/app/t/[token]/hooks'
+import { SubmitStatus } from '@/app/t/[token]/SubmitStatus'
+import { useAnswerOutbox, useCountdown, postConfirmed, formatClock } from '@/app/t/[token]/hooks'
 
 // The applicant's side of the teacher screening test: number, instructions,
 // fifteen questions, submit. Built on the admissions test's screens, with two
@@ -15,7 +18,7 @@ import { useCountdown, formatClock } from '@/app/t/[token]/hooks'
 // HIRING_TEST_SPEC.md), and question text arrives as HTML because the maths is
 // drawn by KaTeX on the server (toApplicantPaper escapes everything else).
 
-type Stage = 'identity' | 'instructions' | 'running' | 'done'
+type Stage = 'identity' | 'instructions' | 'running' | 'sending' | 'unsent' | 'done'
 type Answer = { choice: Choice | null; typed: string }
 
 const CHOICES: Choice[] = ['A', 'B', 'C', 'D']
@@ -59,9 +62,7 @@ export function HiringFlow({
   const [current, setCurrent] = useState(1)
   const [reviewing, setReviewing] = useState(false)
   const submitting = useRef(false)
-  // Saves not yet answered by the server. Submitting waits for them, so the
-  // last answer typed is never graded as blank.
-  const inFlight = useRef(new Set<Promise<unknown>>())
+  const outbox = useAnswerOutbox('/api/h/answer', attemptId)
   // The typed answer last sent per question, so leaving one unchanged (or
   // never filled) sends nothing.
   const lastTyped = useRef<Record<number, number | null>>({})
@@ -71,18 +72,12 @@ export function HiringFlow({
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(body),
-      keepalive: path === 'submit',
     })
     return res.json()
   }
 
-  const save = (position: number, choice: Choice | null, numericValue: number | null) => {
-    if (!attemptId) return
-    // A dropped save is retried by the next change; the answer stays on screen.
-    const pending = post('answer', { attemptId, position, choice, numericValue }).catch(() => {})
-    inFlight.current.add(pending)
-    void pending.finally(() => inFlight.current.delete(pending))
-  }
+  const save = (position: number, choice: Choice | null, numericValue: number | null) =>
+    outbox.put(position, { choice, numericValue })
 
   /** Saves the typed answer on screen, if it is a valid one. False if it is not. */
   const commitTyped = (position: number): boolean => {
@@ -103,13 +98,13 @@ export function HiringFlow({
     if (submitting.current || !attemptId) return
     submitting.current = true
     commitTyped(current)
-    await Promise.allSettled([...inFlight.current])
-    try {
-      await post('submit', { attemptId, reason })
-    } catch {
-      /* the server closes a timed-out attempt itself; never strand them here */
-    }
-    setStage('done')
+    setStage('sending')
+    // Every answer first: grading reads only what the server holds.
+    const delivered = await deliverSubmit(
+      async () => (await outbox.flush()) && (await postConfirmed('/api/h/submit', { attemptId, reason })),
+    )
+    submitting.current = delivered
+    setStage(delivered ? 'done' : 'unsent')
   }
 
   // The deadline is the server's and does not move. The window does not cap a
@@ -265,6 +260,10 @@ export function HiringFlow({
         </button>
       </Shell>
     )
+  }
+
+  if (stage === 'sending' || stage === 'unsent') {
+    return <SubmitStatus t={CANDIDATE_TEXT.en} failed={stage === 'unsent'} onRetry={() => void submit('manual')} />
   }
 
   if (stage === 'done') {

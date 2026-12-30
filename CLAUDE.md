@@ -116,6 +116,12 @@ These are the things that quietly break everything if violated.
   `finished_unsubmitted_attempts()` (migration 0034) names the tests to submit once the link has
   expired: every question answered, or Submit pressed. Never widen it to half-done tests: a
   submitted test blocks a reissue.
+- **An answer is kept until the server confirms it.** Both tests save through `AnswerOutbox`
+  (`useAnswerOutbox`): one request at a time per question, so an older answer never lands on a newer
+  one; unconfirmed ones go again every five seconds and on reconnecting; and a submit sends them
+  first, so it cannot be graded without them. One the server refuses three times is let go, or a
+  closed test could never finish. Never save an answer with a bare `fetch`. A typed answer that is
+  not a plain number (`parseNumericAnswer`) is said to be unsaved and shown as not answered.
 - **The parent report carries the score and nothing else.** `toParentReport`
   is an allow-list like `toCandidatePaper`: name, date, time used, total and
   per-subject score with correct / wrong / not-attempted counts. No question,
@@ -480,6 +486,15 @@ the connection is refused (2026-10-01).
   retry and say so; record each press; submit when the link expires. The last was narrowed while
   building it to finished tests only, because a submitted test blocks a reissue, and that same
   candidate's half-done test of 26 Dec had needed one.
+
+- **2026-12-30 — Answers survive a dropped connection, in both tests.** Found while fixing the
+  above, and fixed on the user's word: an answer whose save failed was never sent again, under a
+  comment saying it was, and graded as blank. The teacher test also thanked applicants whose submit
+  had failed. Both now share the outbox, the retry and the "not submitted yet" screen. A typed
+  answer still in its box when the admissions clock runs out is saved too, as the teacher test did.
+  Comparing past tests' event logs with their saved answers showed the larger loss: 18 typed answers
+  in 7 tests ("16 cm", "20%") that the page showed as answered and the server refused in silence.
+  The page now asks for the number alone. Units are not stripped: no one guesses what "17,18" meant.
 
 ### 2026-11
 
