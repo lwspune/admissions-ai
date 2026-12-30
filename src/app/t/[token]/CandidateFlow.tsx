@@ -1,7 +1,7 @@
 'use client'
 
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { useTelemetry, useCountdown, formatClock } from './hooks'
+import { useTelemetry, useCountdown, useAnswerOutbox, postConfirmed, formatClock } from './hooks'
 import type { Choice, Subject } from '@/lib/types'
 import type { Lang } from '@/lib/hindi'
 import { deliverSubmit } from '@/lib/submitDelivery'
@@ -10,6 +10,7 @@ import { Icon } from '@/components/icons'
 import { Alert, Avatar, Badge, Mark, btn, card, control, cx } from '@/components/ui'
 import { Shell, STEPS } from './Shell'
 import { LanguageSwitch } from './LanguageSwitch'
+import { SubmitStatus } from './SubmitStatus'
 
 interface Question {
   position: number
@@ -32,8 +33,6 @@ interface SavedAnswer {
 type Stage = 'identity' | 'instructions' | 'running' | 'sending' | 'unsent' | 'done'
 
 const CHOICES: Choice[] = ['A', 'B', 'C', 'D']
-/** How long one submit may hang on a weak connection before the next try. */
-const SUBMIT_TIMEOUT_MS = 15_000
 /** Countdown milestones announced to screen readers, in seconds. */
 const ANNOUNCE_AT = [300, 60, 30]
 
@@ -92,6 +91,9 @@ export function CandidateFlow({
 
   const [startedAt, setStartedAt] = useState<number | null>(null)
   const { record } = useTelemetry(attemptId, startedAt)
+  const outbox = useAnswerOutbox('/api/t/answer', attemptId)
+  // The typed answer last saved per question, so leaving one unchanged sends nothing.
+  const lastTyped = useRef<Record<number, string>>({})
 
   const changeLang = (next: Lang) => {
     if (next === lang) return
@@ -120,26 +122,14 @@ export function CandidateFlow({
       const delivered = await deliverSubmit(async (attempt) => {
         // Each try leaves its own trace, so "I pressed Submit" can be checked.
         record({ kind: 'submit', payload: { reason, attempt } }, true)
-        const abort = new AbortController()
-        const timer = setTimeout(() => abort.abort(), SUBMIT_TIMEOUT_MS)
-        try {
-          const res = await fetch('/api/t/submit', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ attemptId, reason }),
-            keepalive: true,
-            signal: abort.signal,
-          })
-          return res.ok && (await res.json()).ok === true
-        } finally {
-          clearTimeout(timer)
-        }
+        // Every answer first: grading reads only what the server holds.
+        return (await outbox.flush()) && (await postConfirmed('/api/t/submit', { attemptId, reason }))
       })
       // "Received" is said only when the server said so (2026-12-30).
       submitting.current = delivered
       setStage(delivered ? 'done' : 'unsent')
     },
-    [attemptId, record],
+    [attemptId, outbox, record],
   )
 
   // ── timer ─────────────────────────────────────────────────────────────────
@@ -179,7 +169,11 @@ export function CandidateFlow({
   const { remainingMs, hidden } = useCountdown({
     deadlineAt,
     windowEndsAt,
-    onExpire: (reason) => void submit(reason),
+    onExpire: (reason) => {
+      // Time can run out with a typed answer still in the box.
+      commitNumeric(current)
+      void submit(reason)
+    },
     onVisibilityChange: onVisibility,
   })
 
@@ -200,29 +194,14 @@ export function CandidateFlow({
 
   // ── answer saving ─────────────────────────────────────────────────────────
 
-  const saveAnswer = useCallback(
-    async (position: number, choice: Choice | null, numeric: string) => {
-      if (!attemptId) return
-      const spent = dwell.current[position] ?? 0
-      try {
-        await fetch('/api/t/answer', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            attemptId,
-            position,
-            choice,
-            numericValue: numeric === '' ? null : numeric,
-            activeMs: spent + (Date.now() - questionEnteredAt.current),
-          }),
-        })
-      } catch {
-        // Answers are kept locally too, and re-sent on submit, so a dropped
-        // save is not a lost answer.
-      }
-    },
-    [attemptId],
-  )
+  const saveAnswer = (position: number, choice: Choice | null, numeric: string) => {
+    const spent = dwell.current[position] ?? 0
+    outbox.put(position, {
+      choice,
+      numericValue: numeric === '' ? null : numeric,
+      activeMs: spent + (Date.now() - questionEnteredAt.current),
+    })
+  }
 
   // Each answer carries the language its question was showing in, so the
   // report can say which answers were given in Hindi.
@@ -231,7 +210,7 @@ export function CandidateFlow({
   const setChoice = (position: number, choice: Choice) => {
     setAnswers((prev) => ({ ...prev, [position]: { choice, numeric: '' } }))
     record({ kind: 'answer_set', position, payload: { to: choice, lang: languageOf(position) } })
-    void saveAnswer(position, choice, '')
+    saveAnswer(position, choice, '')
   }
 
   const setNumeric = (position: number, numeric: string) => {
@@ -239,14 +218,19 @@ export function CandidateFlow({
   }
 
   const commitNumeric = (position: number) => {
+    if (questions.find((q) => q.position === position)?.format !== 'numeric') return
     const value = answers[position]?.numeric ?? ''
+    if ((lastTyped.current[position] ?? '') === value) return
+    lastTyped.current[position] = value
     record({ kind: 'answer_set', position, payload: { to: value, lang: languageOf(position) } })
-    void saveAnswer(position, null, value)
+    saveAnswer(position, null, value)
   }
 
   // ── navigation ────────────────────────────────────────────────────────────
 
   const goTo = (position: number) => {
+    // Leaving a typed answer saves it, as a blur would; a tap does not always blur.
+    commitNumeric(current)
     const spent = Date.now() - questionEnteredAt.current
     dwell.current[current] = (dwell.current[current] ?? 0) + spent
     questionEnteredAt.current = Date.now()
@@ -319,6 +303,9 @@ export function CandidateFlow({
           ]),
         ),
       )
+      for (const a of data.answers as SavedAnswer[]) {
+        if (a.numeric_value !== null) lastTyped.current[a.position] = String(a.numeric_value)
+      }
       questionEnteredAt.current = Date.now()
       // Local instant the attempt began. Events carry a RELATIVE offset from
       // it, so telemetry survives flush-time clustering without a clock to trust.
@@ -360,28 +347,10 @@ export function CandidateFlow({
       </div>
     )
   }
-  if (stage === 'sending') {
+  if (stage === 'sending' || stage === 'unsent') {
     return (
       <div lang={shownLang}>
-        <Shell title={t.sending.title} icon="clock" tone="brand">
-          <p role="status" className={lead}>
-            {t.sending.body}
-          </p>
-        </Shell>
-      </div>
-    )
-  }
-  if (stage === 'unsent') {
-    return (
-      <div lang={shownLang}>
-        <Shell title={t.unsent.title} icon="alert" tone="warning">
-          <p role="alert" className={lead}>
-            {t.unsent.body}
-          </p>
-          <button type="button" className={fullWidth} onClick={() => void submit('manual')}>
-            {t.unsent.retry}
-          </button>
-        </Shell>
+        <SubmitStatus t={t} failed={stage === 'unsent'} onRetry={() => void submit('manual')} />
       </div>
     )
   }
@@ -497,7 +466,10 @@ export function CandidateFlow({
                 <Icon name="chevronRight" className="h-5 w-5" />
               </button>
             ) : (
-              <button type="button" className={`${btn('primary', 'lg')} flex-1`} onClick={() => setReviewing(true)}>
+              <button type="button" className={`${btn('primary', 'lg')} flex-1`} onClick={() => {
+                  commitNumeric(current)
+                  setReviewing(true)
+                }}>
                 {t.running.review}
               </button>
             )}

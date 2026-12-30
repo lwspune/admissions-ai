@@ -1,6 +1,8 @@
 'use client'
 
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { AnswerOutbox } from '@/lib/answerOutbox'
+import type { Choice } from '@/lib/types'
 
 export interface ClientEvent {
   kind: string
@@ -146,6 +148,64 @@ export function useCountdown({
   }, [deadlineAt, windowEndsAt])
 
   return { remainingMs, hidden }
+}
+
+/** How long one request may hang on a weak connection before it counts as lost. */
+const REQUEST_TIMEOUT_MS = 15_000
+
+/**
+ * POSTs and says whether the server took it. Throws when the server was not
+ * reached or broke, which is worth another try; a "no" from it is `false`.
+ */
+export async function postConfirmed(url: string, body: object): Promise<boolean> {
+  const abort = new AbortController()
+  const timer = setTimeout(() => abort.abort(), REQUEST_TIMEOUT_MS)
+  try {
+    const res = await fetch(url, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+      keepalive: true,
+      signal: abort.signal,
+    })
+    if (res.status >= 500) throw new Error(`${url} answered ${res.status}`)
+    return res.ok && (await res.json()).ok === true
+  } finally {
+    clearTimeout(timer)
+  }
+}
+
+export interface OutgoingAnswer {
+  choice: Choice | null
+  numericValue: number | string | null
+  activeMs?: number
+}
+
+/**
+ * Saves answers, sending unconfirmed ones again every few seconds and as soon
+ * as the phone is back online. Both tests' answer routes take this body.
+ */
+export function useAnswerOutbox(url: string, attemptId: string | null): AnswerOutbox<OutgoingAnswer> {
+  const attemptRef = useRef(attemptId)
+  attemptRef.current = attemptId
+  const [outbox] = useState(
+    () =>
+      new AnswerOutbox<OutgoingAnswer>((position, answer) =>
+        postConfirmed(url, { attemptId: attemptRef.current, position, ...answer }),
+      ),
+  )
+
+  useEffect(() => {
+    const retry = () => outbox.retry()
+    const timer = setInterval(retry, 5000)
+    window.addEventListener('online', retry)
+    return () => {
+      clearInterval(timer)
+      window.removeEventListener('online', retry)
+    }
+  }, [outbox])
+
+  return outbox
 }
 
 /** mm:ss, for a countdown a 15-year-old reads under pressure. */

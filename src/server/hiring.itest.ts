@@ -1,4 +1,6 @@
 import { describe, it, expect, beforeAll, beforeEach, afterAll } from 'vitest'
+import { NextRequest } from 'next/server'
+import { POST as postHiringSubmit } from '../app/api/h/submit/route'
 import { createClient, type SupabaseClient } from '@supabase/supabase-js'
 import { serviceClient } from './supabase'
 import { ITEST_ORG, ITEST_OTHER_ORG } from './itestOrg'
@@ -270,6 +272,16 @@ describe('taking the test', () => {
     expect(await openHiringTest(svc as never, token)).toEqual({ status: 'submitted' })
     await expect(begin(token, 16)).rejects.toThrow()
     await expect(saveHiringAnswer(svc as never, { attemptId, position: 1, choice: 'A', numericValue: null })).rejects.toThrow()
+  })
+
+  it('says yes again when a retry finds the test already submitted', async () => {
+    const { token } = await applicantWithTest(21)
+    const { attemptId } = await begin(token, 21)
+    await submitHiringTest(svc as never, { attemptId, reason: 'manual' })
+    const res = await postHiringSubmit(
+      new NextRequest('http://localhost/api/h/submit', { method: 'POST', body: JSON.stringify({ attemptId, reason: 'manual' }) }),
+    )
+    expect(await res.json()).toEqual({ ok: true })
   })
 
   it('makes a reissue the only working link', async () => {
