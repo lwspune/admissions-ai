@@ -126,7 +126,10 @@ issued → opened → started → submitted
 5. `deadline_at` is **server-computed** on start and on every resume:
    `min(now + (15min − active_ms), expires_at)`. The client shows a countdown; the server decides. A
    tampered client clock buys nothing.
-6. On expiry the attempt auto-submits with whatever is saved. A partial attempt is data.
+6. When the time runs out on an open page, it submits whatever is saved. A partial attempt is data.
+   If no submit reaches the server, a job submits the test after the link expires, but only when every
+   question is answered or Submit was pressed (migration 0034, 2026-12-30). A test left half done stays
+   unsubmitted, so it can still be reissued. The page says "received" only when the server confirmed it.
 
 **Reissue:** allowed only while nothing has been submitted. Voids the old token and draws a fresh paper
 excluding items that lead has already seen. A prior abandoned attempt is kept and shown on the report.

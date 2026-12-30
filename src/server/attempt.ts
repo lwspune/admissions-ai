@@ -291,6 +291,13 @@ export async function recordEvents(
   if (error) throw new Error(error.message)
 }
 
+/** The attempt is closed. To a retried submit this is good news. */
+export class AlreadySubmittedError extends Error {
+  constructor() {
+    super('This test has already been submitted.')
+  }
+}
+
 export interface SubmitResult {
   score: number
   correct: number
@@ -305,7 +312,16 @@ export interface SubmitResult {
  */
 export async function submitAttempt(
   db: Db,
-  { attemptId, reason }: { attemptId: string; reason: 'manual' | 'timer' | 'window' },
+  {
+    attemptId,
+    reason,
+    closed,
+  }: {
+    attemptId: string
+    reason: 'manual' | 'timer' | 'window'
+    /** Submitted after the fact: when the link closed, and the paper's limit. */
+    closed?: { at: number; limitMs: number }
+  },
 ): Promise<SubmitResult> {
   const attempt = await requireOpenAttempt(db, attemptId)
 
@@ -327,7 +343,13 @@ export async function submitAttempt(
   }))
 
   const result = gradeAttempt(items, answers)
-  const activeMs = computeActiveMs(new Date(attempt.started_at).getTime(), await loadTimerEvents(db, attemptId), Date.now())
+  const ran = computeActiveMs(
+    new Date(attempt.started_at).getTime(),
+    await loadTimerEvents(db, attemptId),
+    closed?.at ?? Date.now(),
+  )
+  // A phone that died sends no pause, so its clock would run to the link's end.
+  const activeMs = closed ? Math.min(ran, closed.limitMs) : ran
 
   const { error } = await db
     .from('attempts')
@@ -355,6 +377,36 @@ export async function submitAttempt(
     skipped: result.skipped,
     sections: result.sections,
   }
+}
+
+/**
+ * Submits finished tests whose link expired before a submit reached us. Which
+ * tests those are is the database's rule (finished_unsubmitted_attempts,
+ * migration 0034): every question answered, or Submit pressed.
+ */
+export async function submitExpired(db: Db): Promise<{ submitted: number; failed: number }> {
+  const { data, error } = await db.rpc('finished_unsubmitted_attempts')
+  if (error) throw new Error(error.message)
+
+  let submitted = 0
+  let failed = 0
+  for (const row of (data ?? []) as { attempt_id: string; expires_at: string; limit_minutes: number }[]) {
+    try {
+      await submitAttempt(db, {
+        attemptId: row.attempt_id,
+        reason: 'window',
+        closed: { at: new Date(row.expires_at).getTime(), limitMs: limitMsFor(row.limit_minutes) },
+      })
+      submitted++
+    } catch (e) {
+      // The candidate's own late submit can win the race.
+      if (e instanceof AlreadySubmittedError) continue
+      // One bad test must not hold up the rest.
+      console.error('submit-expired: could not submit an attempt:', e)
+      failed++
+    }
+  }
+  return { submitted, failed }
 }
 
 // ── internals ────────────────────────────────────────────────────────────────
@@ -461,7 +513,7 @@ async function loadTimerEvents(db: Db, attemptId: string): Promise<TimerEvent[]>
 async function requireOpenAttempt(db: Db, attemptId: string): Promise<Attempt & { assessment_id: string }> {
   const { data } = await db.from('attempts').select('*').eq('id', attemptId).maybeSingle()
   if (!data) throw new Error('No such attempt.')
-  if (data.submitted_at) throw new Error('This test has already been submitted.')
+  if (data.submitted_at) throw new AlreadySubmittedError()
   return data as Attempt & { assessment_id: string }
 }
 

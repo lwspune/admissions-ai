@@ -35,7 +35,8 @@ together, schema first only when the old code tolerates it.
 Hobby caps cron frequency at once per day, so the hourly GoPost read comes from
 the database instead: pg_cron job `gopost-leads-hourly` (migration 0025) posts to
 `/api/cron/gopost` at :45, once the Vault secrets `gopost_sync_url` and
-`gopost_sync_secret` exist.
+`gopost_sync_secret` exist. `submit-expired-tests` (migration 0034) works the same way every ten
+minutes, with `submit_expired_url`, and calls the app only when a finished test is waiting.
 
 ---
 
@@ -109,6 +110,12 @@ These are the things that quietly break everything if violated.
   ALLOW-LIST, not a delete-list — a column added to `test_items` later must not
   silently start shipping. Its tests assert on serialized bytes, since a
   property check is defeated by nesting.
+- **"Received" is the server's word, and a finished test always gets submitted.** The test page
+  thanks the candidate only after the server confirms (`deliverSubmit`: three tries, then "Your test
+  is not submitted yet" with Try again); each try leaves a `submit` event. If none arrives,
+  `finished_unsubmitted_attempts()` (migration 0034) names the tests to submit once the link has
+  expired: every question answered, or Submit pressed. Never widen it to half-done tests: a
+  submitted test blocks a reissue.
 - **The parent report carries the score and nothing else.** `toParentReport`
   is an allow-list like `toCandidatePaper`: name, date, time used, total and
   per-subject score with correct / wrong / not-attempted counts. No question,
@@ -463,6 +470,16 @@ the connection is refused (2026-10-01).
   count against ours.
 
 ## Decisions
+
+### 2026-12
+
+- **2026-12-30 — A failed submit no longer says "received".** A candidate answered all 30, said they
+  had pressed Submit, and nothing had reached the server: the page swallowed a failed request and
+  thanked them anyway, under a comment saying the server submits on expiry, which it never did.
+  Reproduced on the live site by cutting off the request. The user approved three fixes: confirm,
+  retry and say so; record each press; submit when the link expires. The last was narrowed while
+  building it to finished tests only, because a submitted test blocks a reissue, and that same
+  candidate's half-done test of 26 Dec had needed one.
 
 ### 2026-11
 

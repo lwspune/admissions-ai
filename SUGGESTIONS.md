@@ -7,6 +7,14 @@ Spec: [APTITUDE_TEST_SPEC.md](APTITUDE_TEST_SPEC.md) · Context: [BRAINSTORM.md]
 
 ## Do before anyone real uses this
 
+- [ ] **An answer whose save fails is lost (found 2026-12-30).** `saveAnswer` in `CandidateFlow.tsx`
+      swallows a failed request, and its comment says answers are "re-sent on submit". They are not:
+      nothing re-sends them, so an answer picked during a dropped connection is graded as blank.
+      Fix: remember which positions were not confirmed and send them again before submitting.
+- [ ] **The teacher test thanks an applicant whose submit failed (found 2026-12-30).** `HiringFlow.tsx`
+      has the pattern fixed in the admissions test that day. Milder: the server closes a timed-out
+      attempt itself. Fix: use `deliverSubmit` there too.
+
 - [ ] **Hiring applicants are kept for good, and nothing can remove one (2026-10-24).** The user's
       call: past applicants inform future hiring, so the purge no longer touches them (step 4,
       migration 0023). No page or script deletes an applicant or their resume, so an applicant who

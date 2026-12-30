@@ -1,6 +1,6 @@
 import type { NextRequest } from 'next/server'
 import { serviceClient } from '@/server/supabase'
-import { submitAttempt } from '@/server/attempt'
+import { AlreadySubmittedError, submitAttempt } from '@/server/attempt'
 import { fail, ok } from '../../_lib/request'
 
 const REASONS = ['manual', 'timer', 'window'] as const
@@ -18,6 +18,9 @@ export async function POST(req: NextRequest) {
     await submitAttempt(serviceClient(), { attemptId, reason })
     return ok({})
   } catch (e) {
+    // A retry whose first try did arrive: the answers are in, so the page may
+    // say so.
+    if (e instanceof AlreadySubmittedError) return ok({})
     return fail(e instanceof Error ? e.message : 'Could not submit.', 409)
   }
 }
