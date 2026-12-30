@@ -2,6 +2,7 @@
 
 import { useState } from 'react'
 import type { LeadReport } from '@/server/report'
+import { istTime } from '@/lib/hiring'
 import { SUBJECTS, type Subject } from '@/lib/types'
 import { Icon } from '@/components/icons'
 import { Alert, Badge, Eyebrow, btn, card, cx } from '@/components/ui'
@@ -44,7 +45,7 @@ export function ReportView({
         <p className="mt-1 text-xs text-slate-600">
           {issue.state === 'none'
             ? 'No test issued'
-            : `Issue ${issue.seq} of ${issue.of} · ${issue.mode === 'paper' ? `paper test ${issue.paperNo} · ` : ''}${issue.state} · ${date(issue.createdAt)}`}
+            : `Issue ${issue.seq} of ${issue.of} · ${issue.mode === 'paper' ? `paper test ${issue.paperNo} · ` : ''}${issue.state} · ${istTime(issue.createdAt)}`}
         </p>
       </header>
 
@@ -281,7 +282,7 @@ function PaperFacts({
   const byHand = report.facts.decidedByHand
   const rows = [
     { label: 'Scanned by', value: attempt.scannedByName ?? 'Unknown' },
-    { label: 'Scanned on', value: attempt.submittedAt ? date(attempt.submittedAt) : '—' },
+    { label: 'Scanned on', value: attempt.submittedAt ? istTime(attempt.submittedAt) : '—' },
     { label: 'Answers decided by hand', value: byHand.length === 0 ? 'None' : `Q${byHand.join(', Q')}` },
     { label: 'Two marks in one row', value: doubles.length === 0 ? 'None' : `Q${doubles.join(', Q')}` },
   ]
@@ -439,13 +440,4 @@ function minutes(ms: number): string {
   const total = Math.round(ms / 1000)
   if (total < 60) return `${total}s`
   return `${Math.floor(total / 60)}m ${String(total % 60).padStart(2, '0')}s`
-}
-
-function date(iso: string): string {
-  return new Date(iso).toLocaleString('en-IN', {
-    day: 'numeric',
-    month: 'short',
-    hour: '2-digit',
-    minute: '2-digit',
-  })
 }
