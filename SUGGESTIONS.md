@@ -466,14 +466,13 @@ Spec: [APTITUDE_TEST_SPEC.md](APTITUDE_TEST_SPEC.md) · Context: [BRAINSTORM.md]
 ## Backfill ledger
 
 - [ ] **Regrade typed answers the app dropped for having a unit (found 2026-12-30).** Until that day an
-      answer like "16 cm" was refused in silence and graded as blank. The event log kept what was
-      typed: 18 in 7 submitted tests, of which 14 are plainly right, in 4 tests (4, 4, 3 and 3
-      answers, +1 each). The rest are wrong or unclear and carry no penalty either way. Separately, one
-      MCQ choice never saved (it was wrong: −0.25). Needs the owner's yes: it changes
-      scores already reported. Find them by comparing `answer_set` events with `attempt_answers`.
-
-Learnings that may apply to work already shipped. Each needs a 360 analysis and the user's
-go-ahead before anything shipped is touched.
+      answer like "16 cm" was refused in silence and graded as blank: 18 in 7 tests, 14 of them
+      plainly right, in 4 tests. **Three corrected 2026-12-30** on the user's word, from what the event
+      log shows was typed (28 right each; the rows as they were are in the git-ignored
+      `screenshots/2026-12-30-lost-answers/scores-before-correction.json`). **The fourth waits for the
+      user:** its stored score also misses a right answer saved 0.8 s before the submit, so it should
+      rise by 5, not the 4 approved. The other three tests' dropped answers were wrong or unclear, with
+      no penalty. All 60 other submitted online tests regrade to exactly their stored score.
 
 - [x] ~~**Leads issued a test before 0024 still sit at New.**~~ **DONE 2026-10-26**, on the user's
       word ("move them to contacted"). The 26 leads with a test (24 submitted) had sunk to pages
