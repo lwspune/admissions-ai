@@ -120,7 +120,8 @@ These are the things that quietly break everything if violated.
   (`useAnswerOutbox`): one request at a time per question, so an older answer never lands on a newer
   one; unconfirmed ones go again every five seconds and on reconnecting; and a submit sends them
   first, so it cannot be graded without them. One the server refuses three times is let go, or a
-  closed test could never finish. Never save an answer with a bare `fetch`.
+  closed test could never finish. Never save an answer with a bare `fetch`. A typed answer that is
+  not a plain number (`parseNumericAnswer`) is said to be unsaved and shown as not answered.
 - **The parent report carries the score and nothing else.** `toParentReport`
   is an allow-list like `toCandidatePaper`: name, date, time used, total and
   per-subject score with correct / wrong / not-attempted counts. No question,
@@ -491,6 +492,9 @@ the connection is refused (2026-10-01).
   comment saying it was, and graded as blank. The teacher test also thanked applicants whose submit
   had failed. Both now share the outbox, the retry and the "not submitted yet" screen. A typed
   answer still in its box when the admissions clock runs out is saved too, as the teacher test did.
+  Comparing past tests' event logs with their saved answers showed the larger loss: 18 typed answers
+  in 7 tests ("16 cm", "20%") that the page showed as answered and the server refused in silence.
+  The page now asks for the number alone. Units are not stripped: no one guesses what "17,18" meant.
 
 ### 2026-11
 

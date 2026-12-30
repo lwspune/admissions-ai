@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { useTelemetry, useCountdown, useAnswerOutbox, postConfirmed, formatClock } from './hooks'
 import type { Choice, Subject } from '@/lib/types'
 import type { Lang } from '@/lib/hindi'
+import { parseNumericAnswer } from '@/lib/numericAnswer'
 import { deliverSubmit } from '@/lib/submitDelivery'
 import { CANDIDATE_TEXT, type CandidateText } from '@/lib/candidateText'
 import { Icon } from '@/components/icons'
@@ -94,6 +95,8 @@ export function CandidateFlow({
   const outbox = useAnswerOutbox('/api/t/answer', attemptId)
   // The typed answer last saved per question, so leaving one unchanged sends nothing.
   const lastTyped = useRef<Record<number, string>>({})
+  // Typed answers left in the box that are not a number, so not saved.
+  const [notNumber, setNotNumber] = useState<Record<number, boolean>>({})
 
   const changeLang = (next: Lang) => {
     if (next === lang) return
@@ -223,7 +226,10 @@ export function CandidateFlow({
     if ((lastTyped.current[position] ?? '') === value) return
     lastTyped.current[position] = value
     record({ kind: 'answer_set', position, payload: { to: value, lang: languageOf(position) } })
-    saveAnswer(position, null, value)
+    const invalid = parseNumericAnswer(value) === 'invalid'
+    setNotNumber((prev) => ({ ...prev, [position]: invalid }))
+    // Cleared on the server too: an older number must not count in its place.
+    saveAnswer(position, null, invalid ? '' : value.trim())
   }
 
   // ── navigation ────────────────────────────────────────────────────────────
@@ -428,6 +434,7 @@ export function CandidateFlow({
               onChoice={setChoice}
               onNumeric={setNumeric}
               onNumericCommit={commitNumeric}
+              notNumber={notNumber[question.position] ?? false}
             />
           )
         )}
@@ -480,8 +487,9 @@ export function CandidateFlow({
   )
 }
 
+/** A typed answer counts only when it is a number, the only kind that is saved. */
 function isAnswered(a: { choice: Choice | null; numeric: string } | undefined): boolean {
-  return a != null && (a.choice !== null || a.numeric.trim() !== '')
+  return a != null && (a.choice !== null || typeof parseNumericAnswer(a.numeric) === 'number')
 }
 
 /** Calm until five minutes are left, amber then, red in the last minute. */
@@ -660,6 +668,7 @@ function QuestionView({
   onChoice,
   onNumeric,
   onNumericCommit,
+  notNumber,
 }: {
   t: CandidateText
   lang: Lang
@@ -669,7 +678,11 @@ function QuestionView({
   onChoice: (position: number, choice: Choice) => void
   onNumeric: (position: number, value: string) => void
   onNumericCommit: (position: number) => void
+  /** The answer was left in the box without being a number. */
+  notNumber: boolean
 }) {
+  // Gone as soon as the box holds a number again.
+  const showError = notNumber && parseNumericAnswer(answer?.numeric ?? '') === 'invalid'
   // The same question either way: the key letter is shared, so the options
   // keep their order and only their words change.
   const shown = shownIn(question, lang)
@@ -740,7 +753,10 @@ function QuestionView({
             value={answer?.numeric ?? ''}
             onChange={(e) => onNumeric(question.position, e.target.value)}
             onBlur={() => onNumericCommit(question.position)}
+            aria-describedby={showError ? `n-${question.position}-error` : undefined}
+            aria-invalid={showError ? true : undefined}
           />
+          {showError && <FieldError id={`n-${question.position}-error`}>{t.running.numberOnly}</FieldError>}
         </div>
       )}
     </section>

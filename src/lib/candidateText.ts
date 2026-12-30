@@ -65,6 +65,7 @@ export interface CandidateText {
     navLabel: string
     chooseOne: string
     typeNumber: string
+    numberOnly: string
     englishStays: string
   }
   palette: {
@@ -146,6 +147,7 @@ const en: CandidateText = {
     navLabel: 'Previous and next question',
     chooseOne: 'Choose one answer',
     typeNumber: 'Type your answer as a number',
+    numberOnly: 'Not saved yet. Type only the number, without units, symbols or words.',
     englishStays: 'English questions stay in English.',
   },
   palette: {
@@ -235,6 +237,7 @@ const hi: CandidateText = {
     navLabel: 'पिछला और अगला प्रश्न',
     chooseOne: 'एक उत्तर चुनें',
     typeNumber: 'अपना उत्तर संख्या में लिखिए',
+    numberOnly: 'अभी सेव नहीं हुआ। केवल संख्या लिखें, इकाई, चिह्न या शब्द नहीं।',
     englishStays: 'अंग्रेज़ी के प्रश्न अंग्रेज़ी में ही हैं।',
   },
   palette: {
