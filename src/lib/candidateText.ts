@@ -86,6 +86,8 @@ export interface CandidateText {
     keepWorking: string
     submit: string
   }
+  sending: { title: string; body: string }
+  unsent: { title: string; body: string; retry: string }
   done: { title: string; body: string }
   announce: { minutes: (m: number) => string; seconds: (s: number) => string }
 }
@@ -165,6 +167,12 @@ const en: CandidateText = {
     goTo: (p) => `Go to ${p}`,
     keepWorking: 'Keep working',
     submit: 'Submit',
+  },
+  sending: { title: 'Submitting your test', body: 'Please keep this page open.' },
+  unsent: {
+    title: 'Your test is not submitted yet',
+    body: 'We could not reach the institute. Your phone may have lost its connection. Check your internet, then try again. Please keep this page open.',
+    retry: 'Try again',
   },
   done: { title: 'Thank you', body: 'Your answers have been received. The institute will be in touch.' },
   announce: {
@@ -248,6 +256,12 @@ const hi: CandidateText = {
     goTo: (p) => `प्रश्न ${p} पर जाएँ`,
     keepWorking: 'जारी रखें',
     submit: 'जमा करें',
+  },
+  sending: { title: 'आपका टेस्ट जमा हो रहा है', body: 'कृपया यह पेज खुला रखें।' },
+  unsent: {
+    title: 'आपका टेस्ट अभी जमा नहीं हुआ है',
+    body: 'हम संस्थान से संपर्क नहीं कर पाए। हो सकता है आपके फ़ोन का इंटरनेट बंद हो गया हो। इंटरनेट जाँचें, फिर दोबारा कोशिश करें। कृपया यह पेज खुला रखें।',
+    retry: 'दोबारा कोशिश करें',
   },
   done: { title: 'धन्यवाद', body: 'आपके उत्तर मिल गए हैं। संस्थान आपसे संपर्क करेगा।' },
   announce: {

@@ -2,7 +2,10 @@ import { describe, it, expect, beforeEach, afterAll } from 'vitest'
 import { serviceClient } from './supabase'
 import { ITEST_ORG } from './itestOrg'
 import { issueAssessment } from './assessments'
-import { openByToken, identify, startAttempt, saveAnswer, recordEvents, submitAttempt } from './attempt'
+import { NextRequest } from 'next/server'
+import { openByToken, identify, startAttempt, saveAnswer, recordEvents, submitAttempt, submitExpired } from './attempt'
+import { POST as postSubmit } from '../app/api/t/submit/route'
+import { POST as postEvents } from '../app/api/t/events/route'
 import { limitMsFor, WINDOW_MS } from '../lib/types'
 import { generateToken } from '../lib/token'
 
@@ -724,5 +727,108 @@ describe('submitAttempt', () => {
     const json = JSON.stringify(result)
     expect(json).not.toContain('answer_key')
     expect(json).not.toContain('rationale')
+  })
+})
+
+/** A POST as the test page sends it. */
+const post = (path: string, body: unknown) =>
+  new NextRequest(`http://localhost${path}`, { method: 'POST', body: JSON.stringify(body) })
+
+describe('POST /api/t/submit', () => {
+  it('says yes again when a retry finds the test already submitted', async () => {
+    const { assessment: issued } = await issueAssessment(db, { leadId })
+    const { attempt } = await startAttempt(db, { token: issued.token, context: {} })
+
+    for (let i = 0; i < 2; i++) {
+      const res = await postSubmit(post('/api/t/submit', { attemptId: attempt.id, reason: 'manual' }))
+      expect(res.status).toBe(200)
+      expect(await res.json()).toEqual({ ok: true })
+    }
+  })
+
+  it('does not say yes for an attempt that does not exist', async () => {
+    const res = await postSubmit(post('/api/t/submit', { attemptId: crypto.randomUUID(), reason: 'manual' }))
+    expect(res.status).toBe(409)
+    expect((await res.json()).ok).toBe(false)
+  })
+})
+
+describe('submitExpired', () => {
+  async function started() {
+    const { assessment: issued } = await issueAssessment(db, { leadId })
+    const { attempt, questions } = await startAttempt(db, { token: issued.token, context: {} })
+    return { issued, attempt, questions }
+  }
+  const row = async (id: string) =>
+    (await db.from('attempts').select('submitted_at, submit_reason, active_ms, score').eq('id', id).single()).data!
+
+  async function answerAll(attemptId: string, questions: { position: number; format: string }[]) {
+    const { error } = await db.from('attempt_answers').insert(
+      questions.map((q) => ({
+        attempt_id: attemptId,
+        position: q.position,
+        choice: q.format === 'mcq' ? 'A' : null,
+        numeric_value: q.format === 'numeric' ? 1 : null,
+      })),
+    )
+    if (error) throw new Error(error.message)
+  }
+
+  it('submits a fully answered test once its link has expired, and not before', async () => {
+    const { issued, attempt, questions } = await started()
+    await answerAll(attempt.id, questions)
+
+    await submitExpired(db)
+    expect((await row(attempt.id)).submitted_at).toBeNull()
+
+    await expireWindow(issued.id)
+    await submitExpired(db)
+    const after = await row(attempt.id)
+    expect(after.submit_reason).toBe('window')
+    expect(after.score).not.toBeNull()
+    const { data } = await db.from('assessments').select('state').eq('id', issued.id).single()
+    expect(data!.state).toBe('submitted')
+  })
+
+  it('never records more time than the paper allows', async () => {
+    const { issued, attempt, questions } = await started()
+    await answerAll(attempt.id, questions)
+    await expireWindow(issued.id)
+    // Started two and a half hours ago, and no pause ever reached us.
+    await db
+      .from('attempts')
+      .update({ started_at: new Date(Date.now() - 150 * 60_000).toISOString() })
+      .eq('id', attempt.id)
+    await submitExpired(db)
+    expect((await row(attempt.id)).active_ms).toBe(limitMsFor(30))
+  })
+
+  it('submits an unfinished test when Submit was pressed', async () => {
+    const { issued, attempt } = await started()
+    // Through the route the page uses, so its list of kinds is tested too.
+    await postEvents(
+      post('/api/t/events', { attemptId: attempt.id, events: [{ kind: 'submit', payload: { attempt: 1 } }] }),
+    )
+    await expireWindow(issued.id)
+    await submitExpired(db)
+    expect((await row(attempt.id)).submit_reason).toBe('window')
+  })
+
+  it('leaves an unfinished test alone, so it can still be reissued', async () => {
+    const { issued, attempt, questions } = await started()
+    await answerAll(attempt.id, questions.slice(0, 14))
+    await expireWindow(issued.id)
+    await submitExpired(db)
+    expect((await row(attempt.id)).submitted_at).toBeNull()
+    await expect(issueAssessment(db, { leadId })).resolves.toMatchObject({ assessment: { issue_seq: 2 } })
+  })
+
+  it('leaves a test voided by a reissue alone', async () => {
+    const { issued, attempt, questions } = await started()
+    await answerAll(attempt.id, questions)
+    await issueAssessment(db, { leadId })
+    await expireWindow(issued.id)
+    await submitExpired(db)
+    expect((await row(attempt.id)).submitted_at).toBeNull()
   })
 })

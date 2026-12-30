@@ -228,7 +228,12 @@ function Facts({
       <div className="flex flex-wrap items-baseline justify-between gap-2">
         <Eyebrow>What the test recorded</Eyebrow>
         <p className="text-xs text-slate-600">
-          submitted {attempt.submitReason === 'manual' ? 'by the candidate' : `on ${attempt.submitReason}`}
+          submitted{' '}
+          {attempt.submitReason === 'manual'
+            ? 'by the candidate'
+            : attempt.submitReason === 'window'
+              ? 'automatically when the link expired'
+              : `on ${attempt.submitReason}`}
         </p>
       </div>
 

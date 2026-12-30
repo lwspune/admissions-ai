@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { useTelemetry, useCountdown, formatClock } from './hooks'
 import type { Choice, Subject } from '@/lib/types'
 import type { Lang } from '@/lib/hindi'
+import { deliverSubmit } from '@/lib/submitDelivery'
 import { CANDIDATE_TEXT, type CandidateText } from '@/lib/candidateText'
 import { Icon } from '@/components/icons'
 import { Alert, Avatar, Badge, Mark, btn, card, control, cx } from '@/components/ui'
@@ -28,9 +29,11 @@ interface SavedAnswer {
   numeric_value: number | null
 }
 
-type Stage = 'identity' | 'instructions' | 'running' | 'done'
+type Stage = 'identity' | 'instructions' | 'running' | 'sending' | 'unsent' | 'done'
 
 const CHOICES: Choice[] = ['A', 'B', 'C', 'D']
+/** How long one submit may hang on a weak connection before the next try. */
+const SUBMIT_TIMEOUT_MS = 15_000
 /** Countdown milestones announced to screen readers, in seconds. */
 const ANNOUNCE_AT = [300, 60, 30]
 
@@ -88,7 +91,7 @@ export function CandidateFlow({
   const [reviewing, setReviewing] = useState(false)
 
   const [startedAt, setStartedAt] = useState<number | null>(null)
-  const { record, flush } = useTelemetry(attemptId, startedAt)
+  const { record } = useTelemetry(attemptId, startedAt)
 
   const changeLang = (next: Lang) => {
     if (next === lang) return
@@ -113,20 +116,30 @@ export function CandidateFlow({
     async (reason: 'manual' | 'timer' | 'window') => {
       if (submitting.current || !attemptId) return
       submitting.current = true
-      await flush()
-      try {
-        await fetch('/api/t/submit', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ attemptId, reason }),
-          keepalive: true,
-        })
-      } catch {
-        /* the server auto-submits on expiry regardless; never strand them here */
-      }
-      setStage('done')
+      setStage('sending')
+      const delivered = await deliverSubmit(async (attempt) => {
+        // Each try leaves its own trace, so "I pressed Submit" can be checked.
+        record({ kind: 'submit', payload: { reason, attempt } }, true)
+        const abort = new AbortController()
+        const timer = setTimeout(() => abort.abort(), SUBMIT_TIMEOUT_MS)
+        try {
+          const res = await fetch('/api/t/submit', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ attemptId, reason }),
+            keepalive: true,
+            signal: abort.signal,
+          })
+          return res.ok && (await res.json()).ok === true
+        } finally {
+          clearTimeout(timer)
+        }
+      })
+      // "Received" is said only when the server said so (2026-12-30).
+      submitting.current = delivered
+      setStage(delivered ? 'done' : 'unsent')
     },
-    [attemptId, flush],
+    [attemptId, record],
   )
 
   // ── timer ─────────────────────────────────────────────────────────────────
@@ -344,6 +357,31 @@ export function CandidateFlow({
           busy={busy}
           error={error}
         />
+      </div>
+    )
+  }
+  if (stage === 'sending') {
+    return (
+      <div lang={shownLang}>
+        <Shell title={t.sending.title} icon="clock" tone="brand">
+          <p role="status" className={lead}>
+            {t.sending.body}
+          </p>
+        </Shell>
+      </div>
+    )
+  }
+  if (stage === 'unsent') {
+    return (
+      <div lang={shownLang}>
+        <Shell title={t.unsent.title} icon="alert" tone="warning">
+          <p role="alert" className={lead}>
+            {t.unsent.body}
+          </p>
+          <button type="button" className={fullWidth} onClick={() => void submit('manual')}>
+            {t.unsent.retry}
+          </button>
+        </Shell>
       </div>
     )
   }
